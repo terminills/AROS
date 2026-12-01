@@ -40,6 +40,13 @@ struct egl_arosmesa_context
 {
     _EGLContext base;
     GLAContext amesactx;
+    struct Window *window;
+    WORD left;
+    WORD top;
+    WORD right;
+    WORD bottom;
+    UWORD width;
+    UWORD height;
 };
 
 static inline struct egl_arosmesa_context * egl_arosmesa_context(_EGLContext * ctx)
@@ -141,6 +148,7 @@ egl_arosmesa_makecurrent(_EGLDisplay *disp, _EGLSurface *dsurf,
     if (ctx != NULL)
     {
         struct egl_arosmesa_context * eglctx = egl_arosmesa_context(ctx);
+        struct Window *win = NULL;
 
         if (old_ctx != NULL)
         {
@@ -174,7 +182,7 @@ egl_arosmesa_makecurrent(_EGLDisplay *disp, _EGLSurface *dsurf,
             else
             {
                 /* Window surface: need Window pointer from surface */
-                struct Window * win = ((struct egl_arosmesa_surface *)dsurf)->win;
+                win = ((struct egl_arosmesa_surface *)dsurf)->win;
 
                 attributes[i].ti_Tag = GLA_Window;      attributes[i++].ti_Data = (IPTR)win;
                 attributes[i].ti_Tag = GLA_Left;        attributes[i++].ti_Data = win->BorderLeft;
@@ -189,12 +197,58 @@ egl_arosmesa_makecurrent(_EGLDisplay *disp, _EGLSurface *dsurf,
             }
 
             eglctx->amesactx = glACreateContext(attributes);
+            if (eglctx->amesactx && win)
+            {
+                eglctx->window = win;
+                eglctx->left = win->BorderLeft;
+                eglctx->top = win->BorderTop;
+                eglctx->right = win->BorderRight;
+                eglctx->bottom = win->BorderBottom;
+                eglctx->width = win->Width;
+                eglctx->height = win->Height;
+            }
             D(bug("[EGL] glACreateContext = %p (surfaceless=%d)\n",
                   eglctx->amesactx, is_surfaceless(disp)));
         }
 
         if (eglctx->amesactx != NULL)
         {
+            if (!is_surfaceless(disp))
+            {
+                struct TagItem attributes[7];
+                int i = 0;
+
+                win = ((struct egl_arosmesa_surface *)dsurf)->win;
+                if (win && (eglctx->window != win ||
+                            eglctx->left != win->BorderLeft ||
+                            eglctx->top != win->BorderTop ||
+                            eglctx->right != win->BorderRight ||
+                            eglctx->bottom != win->BorderBottom ||
+                            eglctx->width != win->Width ||
+                            eglctx->height != win->Height))
+                {
+                    attributes[i].ti_Tag = GLA_Window;
+                    attributes[i++].ti_Data = (IPTR)win;
+                    attributes[i].ti_Tag = GLA_Left;
+                    attributes[i++].ti_Data = win->BorderLeft;
+                    attributes[i].ti_Tag = GLA_Top;
+                    attributes[i++].ti_Data = win->BorderTop;
+                    attributes[i].ti_Tag = GLA_Bottom;
+                    attributes[i++].ti_Data = win->BorderBottom;
+                    attributes[i].ti_Tag = GLA_Right;
+                    attributes[i++].ti_Data = win->BorderRight;
+                    attributes[i].ti_Tag = TAG_DONE;
+                    glASetRast(eglctx->amesactx, attributes);
+
+                    eglctx->window = win;
+                    eglctx->left = win->BorderLeft;
+                    eglctx->top = win->BorderTop;
+                    eglctx->right = win->BorderRight;
+                    eglctx->bottom = win->BorderBottom;
+                    eglctx->width = win->Width;
+                    eglctx->height = win->Height;
+                }
+            }
             glAMakeCurrent(eglctx->amesactx);
             disp->DriverData = eglctx->amesactx;
             return EGL_TRUE;
